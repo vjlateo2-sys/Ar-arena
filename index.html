@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AR Bot Arena, prototype 3</title>
+<title>AR Bot Arena, prototype 4</title>
 <style>
 body{margin:0;background:#120a1c;color:#fff;font:14px system-ui,sans-serif}
 #ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px;text-align:center;text-shadow:0 1px 4px #000}
@@ -21,7 +21,7 @@ button{font:700 15px system-ui;padding:12px 16px;margin:3px;border:0;border-radi
 <p id="msg">Loading</p>
 <div id="bottom">
 <div id="pad"><div id="knob"></div></div>
-<button id="hide">Hide controls</button>
+<button id="jump">Jump</button><button id="boost">Boost</button><button id="hide">Hide controls</button>
 <div id="panel">
 <label><span>Arena width</span><input id="w" type="range" min="0.3" max="4" step="0.05" value="1"></label>
 <label><span>Arena length</span><input id="l" type="range" min="0.3" max="4" step="0.05" value="1"></label>
@@ -50,24 +50,73 @@ arena.add(floor,walls);
 
 // robot: 1 metre tall before scaling, so the slider is its height in metres
 const robot=new THREE.Group();world.add(robot);
-const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.4,metalness:.2,flatShading:true});
-const white=mat(0xf3eef4),pink=mat(0xe8488f),dark=mat(0x3a3344),glow=new THREE.MeshBasicMaterial({color:0x7fffe0});
-function part(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);robot.add(o);return o}
-part(.3,.22,.18,white,0,.64,0);part(.14,.1,.04,pink,0,.66,.1);part(.22,.1,.15,pink,0,.48,0);
-part(.13,.12,.13,white,0,.85,0);part(.1,.025,.01,glow,0,.855,.07);part(.03,.12,.03,pink,0,.94,0);
-for(const s of [-1,1]){
-  part(.16,.12,.19,pink,s*.24,.72,0);part(.07,.18,.08,dark,s*.26,.57,0);part(.1,.2,.11,white,s*.27,.39,0);
-  part(.1,.2,.11,white,s*.09,.34,0);part(.14,.22,.14,white,s*.1,.14,0);part(.14,.06,.22,pink,s*.1,.03,.03);
+const mat=(c,e)=>new THREE.MeshStandardMaterial({color:c,roughness:.38,metalness:.35,flatShading:true,emissive:e||0});
+const white=mat(0xf3eef4),pink=mat(0xe8488f),dark=mat(0x3a3344),gold=mat(0xd9ad72),glow=mat(0x7fffe0,0x35d9b5);
+const bot=new THREE.Group();bot.scale.setScalar(1/5.6);robot.add(bot);
+function add(geo,m,x,y,z,rx,ry,rz,parent){
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);o.castShadow=o.receiveShadow=true;
+  (parent||bot).add(o);return o;
 }
-
-// hips and shoulders, so legs and arms can swing
+// tapered armor block: width, height, depth, top scale
+function box(w,h,d,t){
+  const g=new THREE.BoxGeometry(w,h,d),p=g.attributes.position;
+  for(let i=0;i<p.count;i++)if(p.getY(i)>0){p.setX(i,p.getX(i)*t);p.setZ(i,p.getZ(i)*t)}
+  return g;
+}
+const ball=r=>new THREE.SphereGeometry(r,12,8),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,10);
+// torso
+add(box(1.3,.9,.8,1.25),white,0,4.1,0);
+add(box(.7,.45,.25,1.4),pink,0,4.2,.48);
+add(ball(.13),glow,0,4.2,.63);
+add(cyl(.32,.38,.55),dark,0,3.45,0);
+add(box(.95,.4,.65,1.1),pink,0,3.05,0);
+// head: rounded dome, single visor, side petals
+add(cyl(.16,.16,.2),dark,0,4.68,0);
+add(box(.55,.45,.55,.72),white,0,4.98,0);
+add(box(.42,.1,.06,1),glow,0,4.99,.27);
+for(const s of [-1,0,1])add(new THREE.ConeGeometry(.11,s?.4:.55,4),pink,s*.17,s?5.35:5.45,-.08,-.15,0,-s*.45);
+for(const s of [-1,1]){
+  // shoulders and arms
+  add(ball(.28),dark,s*1,4.35,0);
+  add(box(.8,.55,.85,.6),pink,s*1.18,4.55,0,0,0,-s*.25);
+  add(box(.84,.09,.89,1),gold,s*1.11,4.28,0,0,0,-s*.25);
+  add(cyl(.17,.17,.7),dark,s*1.25,3.85,0,0,0,s*.14);
+  add(ball(.2),gold,s*1.32,3.45,0);
+  add(box(.46,.85,.5,.75),white,s*1.38,2.95,.08,-.18,0,s*.08);
+  add(box(.28,.3,.3,1),dark,s*1.43,2.38,.2);
+  // legs
+  add(ball(.24),dark,s*.38,2.85,0);
+  add(box(.45,1.05,.5,1.15),white,s*.46,2.25,0,0,0,s*.08);
+  add(ball(.2),gold,s*.52,1.65,.05);
+  add(box(.4,.35,.2,.7),pink,s*.52,1.68,.28);
+  add(box(.72,1.3,.75,.6),white,s*.58,.95,0,0,0,s*.05);
+  add(box(.2,.75,.12,.6),pink,s*.59,.95,.33,-.07);
+  add(box(.65,.32,1.05,.7),pink,s*.62,.16,.16);
+  // hip armor and back wings
+  add(box(.42,.7,.14,1.3),white,s*.42,2.75,.42,-.15,0,s*.12);
+  for(let i=0;i<3;i++)add(new THREE.ConeGeometry(.17,1.7-i*.3,4),i%2?white:pink,s*(.85+i*.28),4.75-i*.55,-.7,0,0,-s*(.7+i*.45));
+  add(cyl(.2,.28,.6),dark,s*.35,3.9,-.6,.35);
+}
+// tulip shield on the left arm
+const shape=new THREE.Shape();
+shape.moveTo(0,-.9);shape.bezierCurveTo(-.8,-.6,-.75,.3,-.6,.75);shape.quadraticCurveTo(-.3,.55,-.25,.35);
+shape.quadraticCurveTo(-.15,.8,0,1);shape.quadraticCurveTo(.15,.8,.25,.35);shape.quadraticCurveTo(.3,.55,.6,.75);
+shape.bezierCurveTo(.75,.3,.8,-.6,0,-.9);
+const sg=new THREE.ExtrudeGeometry(shape,{depth:.12,bevelEnabled:true,bevelSize:.06,bevelThickness:.05,bevelSegments:1});
+add(sg,pink,1.82,2.95,.3,0,.45,0);
+add(sg,white,1.86,2.92,.4,0,.45,0).scale.set(.55,.55,1);
+scene.add(new THREE.DirectionalLight(0xffffff,.6));
+// knees, elbows and a torso that can twist
 const limbs=[];
 for(const [side,leg] of [[-1,1],[1,1],[-1,0],[1,0]]){
-  const top=leg?.45:.72,g=new THREE.Group();g.position.y=top;
-  const parts=robot.children.filter(o=>o.isMesh&&o.position.x*side>(leg?.05:.2)&&(leg?o.position.y<.45:o.position.y>.3));
-  for(const o of parts){o.position.y-=top;g.add(o)}
-  robot.add(g);limbs.push({g,dir:(leg?1:-1)*side});
+  const top=leg?2.85:4.35,g=new THREE.Group(),j=new THREE.Group(),at=leg?-1.2:-.9;g.position.y=top;j.position.y=at;
+  const parts=bot.children.filter(o=>o.isMesh&&o.position.x*side>(leg?.2:.9)&&o.position.y<(leg?2.5:4.1)&&o.geometry.type!=='ConeGeometry');
+  for(const o of parts){o.position.y-=top;if(o.position.y<=at+.1){o.position.y-=at;j.add(o)}else g.add(o)}
+  g.add(j);bot.add(g);limbs.push({g,j,leg,side});
 }
+const upper=new THREE.Group();
+for(const o of bot.children.filter(o=>o!==limbs[0].g&&o!==limbs[1].g))upper.add(o);
+bot.add(upper);
 function apply(){
   arena.scale.set(+$('w').value,1,+$('l').value);
   world.rotation.y=$('turn').value*Math.PI/180;
@@ -86,23 +135,52 @@ function steer(e){
 pad.onpointerdown=e=>{finger=e.pointerId;pad.setPointerCapture(finger);steer(e)};
 pad.onpointermove=e=>{if(e.pointerId===finger)steer(e)};
 pad.onpointerup=pad.onpointercancel=()=>{finger=null;jx=jy=0;knob.style.transform=''};
-const eye=new THREE.Vector3();
+const eye=new THREE.Vector3(),spot=new THREE.Vector3();
+let jumping=false,boosting=false,vx=0,vy=0,vz=0,idle=0,clock=0;
+function hold(id,set){const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);set(true)};b.onpointerup=b.onpointercancel=()=>set(false)}
+hold('jump',v=>jumping=v);hold('boost',v=>boosting=v);
+const turnTo=(a,k)=>{const d=a-robot.rotation.y;robot.rotation.y+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,k)};
 function move(dt){
-  const push=Math.hypot(jx,jy),size=+$('bot').value;
-  if(push>.1&&world.visible){
-    // up on the joystick means away from you
-    renderer.xr.getCamera(camera).getWorldDirection(eye);
+  if(!world.visible)return;
+  const push=Math.hypot(jx,jy),size=+$('bot').value,p=robot.position,cam=renderer.xr.getCamera(camera);
+  let x=0,z=0;
+  if(push>.1){
+    cam.getWorldDirection(eye);
     const a=Math.atan2(-eye.x,-eye.z)-world.rotation.y;
-    const x=jx*Math.cos(a)+jy*Math.sin(a),z=jy*Math.cos(a)-jx*Math.sin(a);
-    robot.position.x+=x*size*1.2*dt;robot.position.z+=z*size*1.2*dt;
-    robot.rotation.y=Math.atan2(x,z);walk+=dt*9*push;
-  }
-  // the walls stop the robot
-  for(const [axis,id] of [['x','w'],['z','l']]){
+    x=jx*Math.cos(a)+jy*Math.sin(a);z=jy*Math.cos(a)-jx*Math.sin(a);
+    turnTo(Math.atan2(x,z),dt*10);walk+=dt*9*push;
+  }else if(boosting){x=Math.sin(robot.rotation.y);z=Math.cos(robot.rotation.y)}
+  // momentum: speeds up and slides to a stop
+  const speed=size*(boosting?3.2:1.3),grip=Math.min(1,dt*(boosting?7:p.y>0?2:6));
+  vx+=(x*speed-vx)*grip;vz+=(z*speed-vz)*grip;p.x+=vx*dt;p.z+=vz*dt;
+  if(jumping&&p.y==0)vy=size*1.2;
+  vy+=(jumping?size*2.5:-size*4.5)*dt;vy=Math.min(vy,size*1.5);
+  if(p.y>size*2&&vy>0)vy=0;
+  p.y+=vy*dt;if(p.y<=0){p.y=0;vy=0}
+  for(const [axis,id,v] of [['x','w'],['z','l']]){
     const edge=Math.max(0,$(id).value/2-size*.3);
-    robot.position[axis]=Math.max(-edge,Math.min(edge,robot.position[axis]));
+    p[axis]=Math.max(-edge,Math.min(edge,p[axis]));
   }
-  for(const l of limbs)l.g.rotation.x=push>.1?Math.sin(walk)*.6*l.dir:0;
+  // standing still: turn to you and wave
+  const air=p.y>0||boosting,run=Math.min(1,Math.hypot(vx,vz)/(size*1.3)),ease=Math.min(1,dt*14);
+  idle=push>.1||air?0:idle+dt;clock+=dt;
+  if(idle>.6){world.worldToLocal(spot.setFromMatrixPosition(cam.matrixWorld));turnTo(Math.atan2(spot.x-p.x,spot.z-p.z),dt*3)}
+  const bend=(o,a)=>o.rotation.x+=(a-o.rotation.x)*ease;
+  for(const l of limbs){
+    const ph=walk+(l.side>0?0:Math.PI),sn=Math.sin(ph);
+    if(l.leg){
+      bend(l.g,air?(l.side>0?-.45:.2):-sn*.7*run);
+      bend(l.j,air?(l.side>0?.9:.5):Math.max(0,Math.cos(ph))*1.3*run+.05);
+    }else{
+      bend(l.g,air?.35:sn*.65*run);
+      bend(l.j,air?-.5:-.25-run*(.5+.4*Math.max(0,-sn)));
+      l.g.rotation.z=l.side*.06;l.j.rotation.z=0;
+    }
+  }
+  if(idle>1.5&&(idle-1.5)%7<2.5){const a=limbs[3];a.g.rotation.set(0,0,2.3);a.j.rotation.set(0,0,.5+Math.sin(clock*9)*.45)}
+  upper.rotation.y=air?0:Math.sin(walk)*.18*run;
+  upper.position.y=air?0:Math.abs(Math.cos(walk))*.1*run+Math.sin(clock*1.8)*.025;
+  bot.rotation.x+=((air?run*.4:run*.12)-bot.rotation.x)*ease;
 }
 // touching the controls must not also move the arena
 $('bottom').addEventListener('beforexrselect',e=>e.preventDefault());
