@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR Bot Arena, prototype 2</title>
+<style>
+body{margin:0;background:#120a1c;color:#fff;font:14px system-ui,sans-serif}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px;text-align:center;text-shadow:0 1px 4px #000}
+label{display:flex;gap:8px;align-items:center;margin:4px 0}
+label span{width:110px;text-align:left}
+input{flex:1}
+button{font:700 15px system-ui;padding:12px 16px;margin:3px;border:0;border-radius:10px;background:#ff5fa8;color:#120a1c}
+</style>
+</head>
+<body>
+<div id="ui">
+<p id="msg">Loading</p>
+<div id="panel">
+<label><span>Arena width</span><input id="w" type="range" min="0.3" max="4" step="0.05" value="1"></label>
+<label><span>Arena length</span><input id="l" type="range" min="0.3" max="4" step="0.05" value="1"></label>
+<label><span>Arena turn</span><input id="turn" type="range" min="-180" max="180" value="0"></label>
+<label><span>Robot size</span><input id="bot" type="range" min="0.1" max="1.5" step="0.05" value="0.3"></label>
+<button id="start">Start AR</button><button id="up">Raise</button><button id="down">Lower</button>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(devicePixelRatio);renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+scene.add(new THREE.HemisphereLight(0xffffff,0x443355,1.1));
+const ring=new THREE.Mesh(new THREE.RingGeometry(.08,.1,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x7fffe0}));
+ring.matrixAutoUpdate=false;ring.visible=false;scene.add(ring);
+
+// arena: 1 x 1 metre, stretched by the sliders
+const world=new THREE.Group(),arena=new THREE.Group();world.visible=false;scene.add(world);world.add(arena);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xe8488f,transparent:true,opacity:.25,depthWrite:false}));
+const walls=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,.08,1).translate(0,.04,0)),new THREE.LineBasicMaterial({color:0x7fffe0}));
+arena.add(floor,walls);
+
+// robot: 1 metre tall before scaling, so the slider is its height in metres
+const robot=new THREE.Group();world.add(robot);
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.4,metalness:.2,flatShading:true});
+const white=mat(0xf3eef4),pink=mat(0xe8488f),dark=mat(0x3a3344),glow=new THREE.MeshBasicMaterial({color:0x7fffe0});
+function part(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);robot.add(o);return o}
+part(.3,.22,.18,white,0,.64,0);part(.14,.1,.04,pink,0,.66,.1);part(.22,.1,.15,pink,0,.48,0);
+part(.13,.12,.13,white,0,.85,0);part(.1,.025,.01,glow,0,.855,.07);part(.03,.12,.03,pink,0,.94,0);
+for(const s of [-1,1]){
+  part(.16,.12,.19,pink,s*.24,.72,0);part(.07,.18,.08,dark,s*.26,.57,0);part(.1,.2,.11,white,s*.27,.39,0);
+  part(.1,.2,.11,white,s*.09,.34,0);part(.14,.22,.14,white,s*.1,.14,0);part(.14,.06,.22,pink,s*.1,.03,.03);
+}
+
+function apply(){
+  arena.scale.set(+$('w').value,1,+$('l').value);
+  world.rotation.y=$('turn').value*Math.PI/180;
+  robot.scale.setScalar(+$('bot').value);
+}
+$('panel').addEventListener('input',apply);apply();
+// touching the controls must not also move the arena
+$('panel').addEventListener('beforexrselect',e=>e.preventDefault());
+let source=null;
+const controller=renderer.xr.getController(0);scene.add(controller);
+controller.addEventListener('select',()=>{
+  if(!ring.visible)return;
+  world.position.setFromMatrixPosition(ring.matrix);world.visible=true;
+  say('Arena placed. Use the sliders. Tap the floor to move it.');
+});
+$('up').onclick=()=>world.position.y+=.01;
+$('down').onclick=()=>world.position.y-=.01;
+$('start').onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('ui')}});
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    const viewer=await session.requestReferenceSpace('viewer');
+    source=await session.requestHitTestSource({space:viewer});
+    $('start').hidden=true;say('Move your phone slowly, then tap the floor');
+    session.addEventListener('end',()=>{source=null;ring.visible=world.visible=false;$('start').hidden=false;say('Tap Start AR')});
+  }catch(err){say('AR could not start: '+err.message)}
+};
+renderer.setAnimationLoop((time,frame)=>{
+  if(frame&&source){
+    const hit=frame.getHitTestResults(source)[0],pose=hit&&hit.getPose(renderer.xr.getReferenceSpace());
+    ring.visible=!!pose;
+    if(pose)ring.matrix.fromArray(pose.transform.matrix);
+  }
+  renderer.render(scene,camera);
+});
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>say(ok?'Tap Start AR':'AR is not supported in this browser'));
+else say('Open this page in Chrome on an ARCore phone, over https');
+</script>
+</body>
+</html>
