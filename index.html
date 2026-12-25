@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AR Bot Arena, prototype 2</title>
+<title>AR Bot Arena, prototype 3</title>
 <style>
 body{margin:0;background:#120a1c;color:#fff;font:14px system-ui,sans-serif}
 #ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px;text-align:center;text-shadow:0 1px 4px #000}
@@ -11,17 +11,24 @@ label{display:flex;gap:8px;align-items:center;margin:4px 0}
 label span{width:110px;text-align:left}
 input{flex:1}
 button{font:700 15px system-ui;padding:12px 16px;margin:3px;border:0;border-radius:10px;background:#ff5fa8;color:#120a1c}
+#pad{width:110px;height:110px;border-radius:50%;border:2px solid #7fffe0;touch-action:none;margin:0 0 6px}
+#knob{width:50px;height:50px;margin:30px;border-radius:50%;background:#7fffe0}
+#panel[hidden]{display:none}
 </style>
 </head>
 <body>
 <div id="ui">
 <p id="msg">Loading</p>
+<div id="bottom">
+<div id="pad"><div id="knob"></div></div>
+<button id="hide">Hide controls</button>
 <div id="panel">
 <label><span>Arena width</span><input id="w" type="range" min="0.3" max="4" step="0.05" value="1"></label>
 <label><span>Arena length</span><input id="l" type="range" min="0.3" max="4" step="0.05" value="1"></label>
 <label><span>Arena turn</span><input id="turn" type="range" min="-180" max="180" value="0"></label>
 <label><span>Robot size</span><input id="bot" type="range" min="0.1" max="1.5" step="0.05" value="0.3"></label>
 <button id="start">Start AR</button><button id="up">Raise</button><button id="down">Lower</button>
+</div>
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -53,14 +60,52 @@ for(const s of [-1,1]){
   part(.1,.2,.11,white,s*.09,.34,0);part(.14,.22,.14,white,s*.1,.14,0);part(.14,.06,.22,pink,s*.1,.03,.03);
 }
 
+// hips and shoulders, so legs and arms can swing
+const limbs=[];
+for(const [side,leg] of [[-1,1],[1,1],[-1,0],[1,0]]){
+  const top=leg?.45:.72,g=new THREE.Group();g.position.y=top;
+  const parts=robot.children.filter(o=>o.isMesh&&o.position.x*side>(leg?.05:.2)&&(leg?o.position.y<.45:o.position.y>.3));
+  for(const o of parts){o.position.y-=top;g.add(o)}
+  robot.add(g);limbs.push({g,dir:(leg?1:-1)*side});
+}
 function apply(){
   arena.scale.set(+$('w').value,1,+$('l').value);
   world.rotation.y=$('turn').value*Math.PI/180;
   robot.scale.setScalar(+$('bot').value);
 }
 $('panel').addEventListener('input',apply);apply();
+$('hide').onclick=()=>{const p=$('panel');p.hidden=!p.hidden;$('hide').textContent=p.hidden?'Show controls':'Hide controls'};
+let jx=0,jy=0,finger=null,walk=0,last=0;
+const pad=$('pad'),knob=$('knob');
+function steer(e){
+  const r=pad.getBoundingClientRect();
+  let x=(e.clientX-r.left-r.width/2)/45,y=(e.clientY-r.top-r.height/2)/45;
+  const m=Math.max(1,Math.hypot(x,y));jx=x/m;jy=y/m;
+  knob.style.transform=`translate(${jx*35}px,${jy*35}px)`;
+}
+pad.onpointerdown=e=>{finger=e.pointerId;pad.setPointerCapture(finger);steer(e)};
+pad.onpointermove=e=>{if(e.pointerId===finger)steer(e)};
+pad.onpointerup=pad.onpointercancel=()=>{finger=null;jx=jy=0;knob.style.transform=''};
+const eye=new THREE.Vector3();
+function move(dt){
+  const push=Math.hypot(jx,jy),size=+$('bot').value;
+  if(push>.1&&world.visible){
+    // up on the joystick means away from you
+    renderer.xr.getCamera(camera).getWorldDirection(eye);
+    const a=Math.atan2(-eye.x,-eye.z)-world.rotation.y;
+    const x=jx*Math.cos(a)+jy*Math.sin(a),z=jy*Math.cos(a)-jx*Math.sin(a);
+    robot.position.x+=x*size*1.2*dt;robot.position.z+=z*size*1.2*dt;
+    robot.rotation.y=Math.atan2(x,z);walk+=dt*9*push;
+  }
+  // the walls stop the robot
+  for(const [axis,id] of [['x','w'],['z','l']]){
+    const edge=Math.max(0,$(id).value/2-size*.3);
+    robot.position[axis]=Math.max(-edge,Math.min(edge,robot.position[axis]));
+  }
+  for(const l of limbs)l.g.rotation.x=push>.1?Math.sin(walk)*.6*l.dir:0;
+}
 // touching the controls must not also move the arena
-$('panel').addEventListener('beforexrselect',e=>e.preventDefault());
+$('bottom').addEventListener('beforexrselect',e=>e.preventDefault());
 let source=null;
 const controller=renderer.xr.getController(0);scene.add(controller);
 controller.addEventListener('select',()=>{
@@ -87,6 +132,7 @@ renderer.setAnimationLoop((time,frame)=>{
     ring.visible=!!pose;
     if(pose)ring.matrix.fromArray(pose.transform.matrix);
   }
+  move(Math.min(.05,(time-last)/1000));last=time;
   renderer.render(scene,camera);
 });
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>say(ok?'Tap Start AR':'AR is not supported in this browser'));
