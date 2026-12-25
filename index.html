@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR Bot Arena, prototype 1</title>
+<style>
+body{margin:0;background:#120a1c;color:#fff;font:16px system-ui,sans-serif}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:20px;text-align:center;text-shadow:0 1px 4px #000}
+button{font:700 16px system-ui;padding:14px 18px;margin:4px;border:0;border-radius:10px;background:#ff5fa8;color:#120a1c}
+</style>
+</head>
+<body>
+<div id="ui">
+<p id="msg">Loading</p>
+<div><button id="start">Start AR</button><button id="up">Raise</button><button id="down">Lower</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(devicePixelRatio);renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+scene.add(new THREE.HemisphereLight(0xffffff,0x443355,1.1));
+// ring that shows where the floor is
+const ring=new THREE.Mesh(new THREE.RingGeometry(.08,.1,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x7fffe0}));
+ring.matrixAutoUpdate=false;ring.visible=false;scene.add(ring);
+// the box stands on its base, 20 cm tall
+const box=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,.2).translate(0,.1,0),new THREE.MeshStandardMaterial({color:0xe8488f}));
+box.visible=false;scene.add(box);
+let source=null;
+const controller=renderer.xr.getController(0);scene.add(controller);
+controller.addEventListener('select',()=>{
+  if(!ring.visible)return;
+  box.position.setFromMatrixPosition(ring.matrix);box.visible=true;
+  say('Placed. Walk around it. Tap again to move it.');
+});
+// pressing a button must not also place the box
+$('ui').addEventListener('beforexrselect',e=>{if(e.target.tagName=='BUTTON')e.preventDefault()});
+$('up').onclick=()=>box.position.y+=.01;
+$('down').onclick=()=>box.position.y-=.01;
+$('start').onclick=async()=>{
+  try{
+    const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('ui')}});
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    const viewer=await session.requestReferenceSpace('viewer');
+    source=await session.requestHitTestSource({space:viewer});
+    $('start').hidden=true;say('Move your phone slowly over the floor');
+    session.addEventListener('end',()=>{source=null;ring.visible=box.visible=false;$('start').hidden=false;say('Tap Start AR')});
+  }catch(err){say('AR could not start: '+err.message)}
+};
+renderer.setAnimationLoop((time,frame)=>{
+  if(frame&&source){
+    const hit=frame.getHitTestResults(source)[0],pose=hit&&hit.getPose(renderer.xr.getReferenceSpace());
+    ring.visible=!!pose;
+    if(pose)ring.matrix.fromArray(pose.transform.matrix);
+  }
+  renderer.render(scene,camera);
+});
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>say(ok?'Tap Start AR':'AR is not supported in this browser'));
+else say('Open this page in Chrome on an ARCore phone, over https');
+</script>
+</body>
+</html>
