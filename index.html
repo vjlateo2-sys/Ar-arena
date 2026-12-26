@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard AR battle v3</title>
+<title>Tulip Guard AR battle v4</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -77,6 +77,8 @@ body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hid
 <label><span>Arena width</span><input id="aw" type="range" min="0.8" max="5" step="0.1" value="2"></label>
 <label><span>Arena length</span><input id="al" type="range" min="0.8" max="5" step="0.1" value="2"></label>
 <label><span>Arena turn</span><input id="at" type="range" min="-180" max="180" value="0"></label>
+<label><span>Tilt front/back</span><input id="tx" type="range" min="-20" max="20" value="0"></label>
+<label><span>Tilt left/right</span><input id="tz" type="range" min="-20" max="20" value="0"></label>
 <label><span>Robot size</span><input id="ah" type="range" min="0.1" max="1.2" step="0.01" value="0.4"></label>
 <label><span>Object width</span><input id="ow" type="range" min="0.05" max="1.5" step="0.05" value="0.3"></label>
 <label><span>Object height</span><input id="oh" type="range" min="0.05" max="1.5" step="0.05" value="0.3"></label>
@@ -554,7 +556,7 @@ function collide(p,feet,r){
 $('obj').onclick=()=>{marking=!marking;$('obj').textContent='Mark objects: '+(marking?'on':'off');$('tip').textContent=marking?'Tap the floor under each real object':'Tap the floor to move the arena'};
 $('undo').onclick=()=>{const b=blocks.pop();if(b)stage.remove(b.mesh)};
 function fit(){
-  const k=+$('ah').value/5.6;stage.scale.setScalar(k);stage.rotation.y=$('at').value*Math.PI/180;
+  const k=+$('ah').value/5.6;stage.scale.setScalar(k);stage.rotation.set($('tx').value*Math.PI/180,$('at').value*Math.PI/180,$('tz').value*Math.PI/180,'YXZ');
   sizeBlocks();boundX=$('aw').value/2/k;boundZ=$('al').value/2/k;floor.scale.set(boundX*2,1,boundZ*2);
 }
 function spawn(){reset();me.position.z=Math.min(8,boundZ*.6);foe.position.z=-Math.min(10,boundZ*.6);vy=0;fuel=1}
