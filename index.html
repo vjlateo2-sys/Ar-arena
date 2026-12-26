@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard battle</title>
+<title>Tulip Guard AR battle v2</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -56,6 +56,8 @@ body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hid
 </style>
 </head>
 <body>
+<div id="err" style="position:fixed;left:8px;right:8px;top:45%;z-index:9;color:#fff;background:#c00;pointer-events:none" hidden></div>
+<script>addEventListener('error',e=>{const b=document.getElementById('err');b.hidden=false;b.textContent=e.message+' (line '+e.lineno+')'})</script>
 <div id="view"><div id="mark" hidden></div></div>
 <div id="hud"><div class="hp"><i id="foehp" style="background:#ff3344"></i></div><div class="hp"><i id="myhp" style="background:#7fffe0"></i></div><div id="say">Defeat the red drone</div></div>
 <button id="edit">Edit buttons</button>
@@ -75,7 +77,7 @@ body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hid
 <label><span>Arena width</span><input id="aw" type="range" min="0.8" max="5" step="0.1" value="2"></label>
 <label><span>Arena length</span><input id="al" type="range" min="0.8" max="5" step="0.1" value="2"></label>
 <label><span>Arena turn</span><input id="at" type="range" min="-180" max="180" value="0"></label>
-<label><span>Robot size</span><input id="ah" type="range" min="0.1" max="0.8" step="0.01" value="0.25"></label>
+<label><span>Robot size</span><input id="ah" type="range" min="0.1" max="1.2" step="0.01" value="0.4"></label>
 <button id="up">Raise</button> <button id="down">Lower</button> <button id="fight" disabled>Start battle</button></div>
 <div id="bar"><label>Speed <input id="spd" type="range" min="0.2" max="2" step="0.1" value="1"></label></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -535,7 +537,7 @@ $('gonormal').onclick=()=>{$('start').hidden=true;boundX=boundZ=35;play2()};
 const tap=R.xr.getController(0);scene.add(tap);
 tap.addEventListener('select',()=>{
   if(arStage!='setup'||!reticle.visible)return;
-  stage.position.setFromMatrixPosition(reticle.matrix);stage.visible=floor.visible=placed=true;
+  stage.position.setFromMatrixPosition(reticle.matrix);stage.visible=floor.visible=placed=true;me.position.set(0,0,0);me.visible=true;
   $('fight').disabled=false;$('tip').textContent='Size your arena, then tap Start battle';
 });
 // touching a control must not count as a tap on the floor
