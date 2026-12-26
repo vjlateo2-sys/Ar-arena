@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard AR battle v5</title>
+<title>Tulip Guard AR battle v6</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -626,13 +626,21 @@ function loop(stamp,frame){
     trail.unshift({tip:stage.worldToLocal(sword.localToWorld(new THREE.Vector3(0,0,2.9))),base:stage.worldToLocal(sword.localToWorld(new THREE.Vector3(0,0,.7))),on});
   }
   trail.length=Math.min(trail.length,N);drawTrail();
-  if(frame&&source){
-    const hit=arStage=='setup'&&frame.getHitTestResults(source)[0],pose=hit&&hit.getPose(R.xr.getReferenceSpace());
-    reticle.visible=!!pose;if(pose)reticle.matrix.fromArray(pose.transform.matrix);
-  }
   R.render(scene,cam);
 }
-R.setAnimationLoop(loop);
+// floor ring first, then the game; a failure in the game no longer blanks the screen
+let frames=0;
+function report(e){const b=$('err');b.hidden=false;b.textContent=String(e&&e.stack||e).slice(0,300)}
+R.setAnimationLoop((stamp,frame)=>{
+  try{
+    if(frame&&source){
+      const hit=arStage=='setup'&&frame.getHitTestResults(source)[0],pose=hit&&hit.getPose(R.xr.getReferenceSpace());
+      reticle.visible=!!pose;if(pose)reticle.matrix.fromArray(pose.transform.matrix);
+      if(arStage=='setup'&&++frames%30==0&&!marking)$('tip').textContent=pose?(placed?'Floor found. Tap to move the arena':'Floor found. Tap the ring'):'Looking for the floor, move the phone slowly';
+    }
+    loop(stamp,frame);
+  }catch(e){report(e);R.render(scene,cam)}
+});
 </script>
 </body>
 </html>
