@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard AR battle v2</title>
+<title>Tulip Guard AR battle v3</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -46,7 +46,7 @@ label{width:100%;text-align:center}
 }
 #start,#setup{position:fixed;left:12px;right:12px;z-index:5;text-align:center;background:#2a1030dd;border-radius:12px;padding:10px}
 #start{top:35%}
-#setup{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#setup{max-height:60%;overflow:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 #start[hidden],#setup[hidden]{display:none}
 #setup label{display:flex;gap:8px;margin:4px 0;text-align:left;width:auto}
 #setup span{width:100px}#setup input{flex:1}
@@ -78,6 +78,9 @@ body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hid
 <label><span>Arena length</span><input id="al" type="range" min="0.8" max="5" step="0.1" value="2"></label>
 <label><span>Arena turn</span><input id="at" type="range" min="-180" max="180" value="0"></label>
 <label><span>Robot size</span><input id="ah" type="range" min="0.1" max="1.2" step="0.01" value="0.4"></label>
+<label><span>Object width</span><input id="ow" type="range" min="0.05" max="1.5" step="0.05" value="0.3"></label>
+<label><span>Object height</span><input id="oh" type="range" min="0.05" max="1.5" step="0.05" value="0.3"></label>
+<button id="obj">Mark objects: off</button> <button id="undo">Undo</button><br>
 <button id="up">Raise</button> <button id="down">Lower</button> <button id="fight" disabled>Start battle</button></div>
 <div id="bar"><label>Speed <input id="spd" type="range" min="0.2" max="2" step="0.1" value="1"></label></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -422,6 +425,7 @@ function step(dt){
   if(boost&&p.y==0&&Math.random()<dt*20)puff(2,1);
   for(const f of flames){f.visible=thrust||boost||dashT>0;f.scale.set(1,(boost?1.5:1)*(.8+Math.random()*.45),1)}
   $('fuel').style.width=fuel*100+'%';
+  collide(p,p.y,1.1);
   p.x=Math.max(-boundX,Math.min(boundX,p.x));p.z=Math.max(-boundZ,Math.min(boundZ,p.z));
   const face=locked?Math.atan2(to.x,to.z):push>.1?Math.atan2(vel.x,vel.z):me.rotation.y,turn=face-me.rotation.y;
   me.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*(attacking?9:locked?6:4));
@@ -435,6 +439,7 @@ function step(dt){
   foe.position.addScaledVector(side,Math.sin(clockF*.7)*5*dt);
   if(flat>13)foe.position.addScaledVector(to,-dt*.4);else if(flat<4)foe.position.addScaledVector(to,dt*.3);
   foe.position.y=3.5+Math.sin(clockF*1.6)*1.5;
+  collide(foe.position,foe.position.y-1.5,2);
   foe.position.x=Math.max(-boundX,Math.min(boundX,foe.position.x));foe.position.z=Math.max(-boundZ,Math.min(boundZ,foe.position.z));
   foe.lookAt(stage.localToWorld(new THREE.Vector3(me.position.x,me.position.y+3,me.position.z)));
   flashT-=dt;red.emissive.setHex(flashT>0?0xffffff:fire<.4?0xaa3300:0x400008);core.rotation.z+=dt*2;
@@ -446,7 +451,7 @@ function step(dt){
     const o=orbs[i];o.position.addScaledVector(o.v,dt);o.life-=dt;
     const hit=o.position.distanceTo(v.copy(me.position).setY(me.position.y+3))<1.7;
     if(hit){const guard=mode=='Block';quake=.7;if(!guard)myHp-=12;else{t=Math.max(t,1);vel.addScaledVector(o.v,.5)}}
-    if(hit||o.life<0){stage.remove(o);orbs.splice(i,1)}
+    if(hit||o.life<0||collide(o.position.clone(),o.position.y,.4)){stage.remove(o);orbs.splice(i,1)}
   }
   if(over()){$('say').textContent=foeHp<=0?'You win! Tap Attack to play again':'Defeated. Tap Attack to retry';play('Idle')}
 }
@@ -524,19 +529,44 @@ floor.add(edges);floor.visible=false;stage.add(floor);
 R.xr.enabled=true;
 let source=null,placed=false,arStage='menu';
 document.body.classList.add('setup');
+// real objects marked by hand: invisible boxes that block movement and hide what is behind them
+const blocks=[];let marking=false;
+const cube=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
+const hider=new THREE.MeshBasicMaterial({colorWrite:false}),line=new THREE.LineBasicMaterial({color:0xffee55});
+function sizeBlocks(){
+  const k=stage.scale.x;
+  for(const b of blocks){b.mesh.position.set(b.x/k,0,b.z/k);b.mesh.scale.set(b.w/k,b.h/k,b.w/k)}
+}
+function addBlock(point){
+  const k=stage.scale.x,p=stage.worldToLocal(point);
+  const mesh=new THREE.Mesh(cube,hider);mesh.renderOrder=-1;mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(cube),line));
+  stage.add(mesh);blocks.push({mesh,x:p.x*k,z:p.z*k,w:+$('ow').value,h:+$('oh').value});sizeBlocks();
+}
+// push something with radius r out of any marked box lower than its feet
+function collide(p,feet,r){
+  let hit=false;
+  for(const {mesh:m} of blocks){
+    const dx=p.x-m.position.x,dz=p.z-m.position.z,ex=m.scale.x/2+r-Math.abs(dx),ez=m.scale.z/2+r-Math.abs(dz);
+    if(ex>0&&ez>0&&feet<m.scale.y){hit=true;if(ex<ez)p.x+=Math.sign(dx||1)*ex;else p.z+=Math.sign(dz||1)*ez}
+  }
+  return hit;
+}
+$('obj').onclick=()=>{marking=!marking;$('obj').textContent='Mark objects: '+(marking?'on':'off');$('tip').textContent=marking?'Tap the floor under each real object':'Tap the floor to move the arena'};
+$('undo').onclick=()=>{const b=blocks.pop();if(b)stage.remove(b.mesh)};
 function fit(){
   const k=+$('ah').value/5.6;stage.scale.setScalar(k);stage.rotation.y=$('at').value*Math.PI/180;
-  boundX=$('aw').value/2/k;boundZ=$('al').value/2/k;floor.scale.set(boundX*2,1,boundZ*2);
+  sizeBlocks();boundX=$('aw').value/2/k;boundZ=$('al').value/2/k;floor.scale.set(boundX*2,1,boundZ*2);
 }
 function spawn(){reset();me.position.z=Math.min(8,boundZ*.6);foe.position.z=-Math.min(10,boundZ*.6);vy=0;fuel=1}
-function play2(){arStage='fight';document.body.classList.remove('setup');$('setup').hidden=true;spawn()}
-$('setup').oninput=fit;
+function play2(){for(const b of blocks)b.mesh.children[0].visible=false;arStage='fight';document.body.classList.remove('setup');$('setup').hidden=true;spawn()}
+$('setup').oninput=e=>{const b=blocks[blocks.length-1];if(b&&(e.target.id=='ow'||e.target.id=='oh')){b.w=+$('ow').value;b.h=+$('oh').value}fit()};
 $('up').onclick=()=>stage.position.y+=.01;$('down').onclick=()=>stage.position.y-=.01;
 $('fight').onclick=play2;
 $('gonormal').onclick=()=>{$('start').hidden=true;boundX=boundZ=35;play2()};
 const tap=R.xr.getController(0);scene.add(tap);
 tap.addEventListener('select',()=>{
   if(arStage!='setup'||!reticle.visible)return;
+  if(marking&&placed){addBlock(new THREE.Vector3().setFromMatrixPosition(reticle.matrix));return}
   stage.position.setFromMatrixPosition(reticle.matrix);stage.visible=floor.visible=placed=true;me.position.set(0,0,0);me.visible=true;
   $('fight').disabled=false;$('tip').textContent='Size your arena, then tap Start battle';
 });
