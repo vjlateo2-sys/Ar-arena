@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard AR battle v6</title>
+<title>Tulip Guard AR battle v7</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -37,13 +37,11 @@ label{width:100%;text-align:center}
 #tools{position:fixed;left:12px;right:12px;top:calc(124px + env(safe-area-inset-top,0px));text-align:center;background:#2a1030ee;padding:8px;border-radius:10px}
 #atk.editing button,#atk.editing #pad{outline:2px dashed #7fffe0}
 #atk .picked{outline:3px solid #fff!important}
-@media (orientation:landscape){
-  #atk{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);pointer-events:none}
-  #atk button,#atk #pad{pointer-events:auto}
-  #hud{left:28%;right:28%}
-  #lock,#edit{top:calc(8px + env(safe-area-inset-top,0px))}
-  #tools{left:28%;right:28%;top:calc(64px + env(safe-area-inset-top,0px))}
-}
+body.wide #atk{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);pointer-events:none}
+body.wide #atk button,body.wide #atk #pad{pointer-events:auto}
+body.wide #hud{left:28%;right:28%}
+body.wide #lock,body.wide #edit{top:calc(8px + env(safe-area-inset-top,0px))}
+body.wide #tools{left:28%;right:28%;top:calc(64px + env(safe-area-inset-top,0px))}
 #start,#setup{position:fixed;left:12px;right:12px;z-index:5;text-align:center;background:#2a1030dd;border-radius:12px;padding:10px}
 #start{top:35%}
 #setup{max-height:60%;overflow:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
@@ -51,11 +49,9 @@ label{width:100%;text-align:center}
 #setup label{display:flex;gap:8px;margin:4px 0;text-align:left;width:auto}
 #setup span{width:100px}#setup input{flex:1}
 body.ar{background:transparent}
-@media (orientation:landscape){
-  #start{left:25%;right:25%;top:25%}
-  #setup{left:auto;right:8px;top:8px;bottom:8px;width:300px;max-height:none;overflow:auto;font-size:13px}
-  #setup button{padding:8px 10px}
-}
+body.wide #start{left:25%;right:25%;top:25%}
+body.wide #setup{left:auto;right:8px;top:8px;bottom:8px;width:300px;max-height:none;overflow:auto;font-size:13px}
+body.wide #setup button{padding:8px 10px}
 body.ar canvas{visibility:hidden}
 body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hidden}
 </style>
@@ -496,10 +492,13 @@ for(const el of [view,$('atk')]){
 // button editor: positions and sizes are kept on this phone
 const atk=$('atk'),items=[...atk.querySelectorAll('button,#pad')],keyOf=el=>el.dataset.a||el.id;
 let layout={},editing=false,picked=null,drag2=null;
-const wide=matchMedia('(orientation:landscape)'),store=()=>wide.matches?'layout-wide':'layout';
+const wide={get matches(){return document.body.classList.contains('wide')}},store=()=>wide.matches?'layout-wide':'layout';
 function load(){layout={};try{layout=JSON.parse(localStorage.getItem(store()))||{}}catch(e){}}
 load();
-wide.addEventListener('change',()=>{load();place();jx=jy=0;jumping=boosting=false});
+function orient(){
+  const t=screen.orientation&&screen.orientation.type,w=t?t.startsWith('landscape'):innerWidth>innerHeight;
+  if(w!==wide.matches){document.body.classList.toggle('wide',w);load();place();jx=jy=0;jumping=boosting=false}
+}
 const get=k=>layout[k]||(layout[k]={x:0,y:0,s:1});
 function place(){for(const el of items){const c=get(keyOf(el));el.style.transform=`translate(${c.x}px,${c.y}px) scale(${c.s})`}}
 function save(){try{localStorage.setItem(store(),JSON.stringify(layout))}catch(e){}}
@@ -633,6 +632,7 @@ let frames=0;
 function report(e){const b=$('err');b.hidden=false;b.textContent=String(e&&e.stack||e).slice(0,300)}
 R.setAnimationLoop((stamp,frame)=>{
   try{
+    orient();
     if(frame&&source){
       const hit=arStage=='setup'&&frame.getHitTestResults(source)[0],pose=hit&&hit.getPose(R.xr.getReferenceSpace());
       reticle.visible=!!pose;if(pose)reticle.matrix.fromArray(pose.transform.matrix);
