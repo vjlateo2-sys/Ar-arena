@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tulip Guard AR battle v4</title>
+<title>Tulip Guard AR battle v5</title>
 <meta name="claude:search" content="A 3D mech duel: move with a joystick, quick-boost in four directions, lock on to a red enemy drone, and fight it with sword attacks and blocking.">
 <style>
 :root{box-sizing:border-box;color-scheme:dark;--bg:#120a1c;--ink:#ffd9ea;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -51,6 +51,11 @@ label{width:100%;text-align:center}
 #setup label{display:flex;gap:8px;margin:4px 0;text-align:left;width:auto}
 #setup span{width:100px}#setup input{flex:1}
 body.ar{background:transparent}
+@media (orientation:landscape){
+  #start{left:25%;right:25%;top:25%}
+  #setup{left:auto;right:8px;top:8px;bottom:8px;width:300px;max-height:none;overflow:auto;font-size:13px}
+  #setup button{padding:8px 10px}
+}
 body.ar canvas{visibility:hidden}
 body.setup #atk,body.setup #hud,body.setup #lock,body.setup #edit{visibility:hidden}
 </style>
@@ -564,7 +569,8 @@ function play2(){for(const b of blocks)b.mesh.children[0].visible=false;arStage=
 $('setup').oninput=e=>{const b=blocks[blocks.length-1];if(b&&(e.target.id=='ow'||e.target.id=='oh')){b.w=+$('ow').value;b.h=+$('oh').value}fit()};
 $('up').onclick=()=>stage.position.y+=.01;$('down').onclick=()=>stage.position.y-=.01;
 $('fight').onclick=play2;
-$('gonormal').onclick=()=>{$('start').hidden=true;boundX=boundZ=35;play2()};
+const sideways=()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(e){}};
+$('gonormal').onclick=async()=>{try{await document.documentElement.requestFullscreen();sideways()}catch(e){}$('start').hidden=true;boundX=boundZ=35;play2()};
 const tap=R.xr.getController(0);scene.add(tap);
 tap.addEventListener('select',()=>{
   if(arStage!='setup'||!reticle.visible)return;
@@ -579,7 +585,7 @@ $('goar').onclick=async()=>{
     const session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.body}});
     R.xr.setReferenceSpaceType('local');await R.xr.setSession(session);
     source=await session.requestHitTestSource({space:await session.requestReferenceSpace('viewer')});
-    arStage='setup';document.body.classList.add('ar');$('start').hidden=true;$('setup').hidden=false;
+    arStage='setup';sideways();document.body.classList.add('ar');$('start').hidden=true;$('setup').hidden=false;
     scene.background=null;for(const g of grids)g.visible=false;stage.visible=false;fit();
     session.addEventListener('end',()=>location.reload());
   }catch(err){$('note').textContent='AR could not start. Open this in Chrome on an ARCore phone. '+err.message}
